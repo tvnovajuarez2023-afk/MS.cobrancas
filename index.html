@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MS.cobrancas - Sistema de Cobranças</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body { background: #f0f2f5; font-family: 'Segoe UI', sans-serif; }
+        .navbar-brand i { color: #ffc107; }
+        .card { border: none; border-radius: 12px; box-shadow: 0 0 20px rgba(0,0,0,0.05); transition: 0.2s; }
+        .card:hover { box-shadow: 0 5px 25px rgba(0,0,0,0.1); }
+        .btn-circle { width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+        .status-badge { font-size: 0.8rem; padding: 5px 12px; border-radius: 20px; }
+        .acoes-botao .btn { margin: 2px; }
+        .fade-in { animation: fadeIn 0.3s ease-in; }
+        @keyframes fadeIn { from { opacity:0; transform:translateY(-10px); } to { opacity:1; transform:translateY(0); } }
+        .modal-header { background: #0d6efd; color: white; border-radius: 12px 12px 0 0; }
+        .modal-header .btn-close { filter: brightness(0) invert(1); }
+        .config-card { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
+        .config-card .form-control { background: rgba(255,255,255,0.2); border: none; color: white; }
+        .config-card .form-control::placeholder { color: #ccc; }
+        .config-card .form-control:focus { background: rgba(255,255,255,0.3); color: white; }
+        .preview-img { max-width: 100%; max-height: 300px; border-radius: 8px; border: 1px solid #dee2e6; }
+        .empty-state { text-align: center; padding: 40px 20px; color: #6c757d; }
+        .empty-state i { font-size: 4rem; margin-bottom: 15px; opacity: 0.3; }
+        @media (max-width: 768px) { .table-responsive { font-size: 0.85rem; } .acoes-botao .btn { font-size: 0.7rem; padding: 4px 8px; } }
+    </style>
+</head>
+<body>
+
+    <!-- NAVBAR -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="#"><i class="fas fa-coins"></i> MS.cobrancas</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item"><a class="nav-link active" href="#" data-page="dashboard"><i class="fas fa-chart-pie"></i> Dashboard</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#" data-page="clientes"><i class="fas fa-users"></i> Clientes</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#" data-page="cobrancas"><i class="fas fa-file-invoice"></i> Cobranças</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#" data-page="configuracoes"><i class="fas fa-cog"></i> Configurações</a></li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <!-- CONTEÚDO -->
+    <div class="container mt-4" id="mainContent"></div>
+
+    <!-- MODAL GENÉRICO -->
+    <div class="modal fade" id="genericModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalTitle">Título</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="modalBody"></div>
+                <div class="modal-footer" id="modalFooter">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fechar</button>
+                    <button type="button" class="btn btn-primary" id="modalActionBtn">Salvar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // ======================== BANCO DE DADOS LOCAL ========================
+        const DB = {
+            get(key, defaultVal) {
+                try { const data = localStorage.getItem('ms_'+key); return data ? JSON.parse(data) : defaultVal; }
+                catch(e) { return defaultVal; }
+            },
+            set(key, value) { localStorage.setItem('ms_'+key, JSON.stringify(value)); }
+        };
+
+        // Dados iniciais
+        if (!DB.get('clientes', null)) {
+            DB.set('clientes', [
+                { id: 1, nome: 'João', sobrenome: 'Silva', telefone: '5511999999999', email: 'joao@email.com', usuario: 'joao', senha: '123', servidor: 'smtp.gmail.com' },
+                { id: 2, nome: 'Maria', sobrenome: 'Oliveira', telefone: '5511888888888', email: 'maria@email.com', usuario: 'maria', senha: '123', servidor: 'smtp.gmail.com' }
+            ]);
+        }
+        if (!DB.get('cobrancas', null)) {
+            DB.set('cobrancas', [
+                { id: 1, cliente_id: 1, valor: 150.00, descricao: 'Mensalidade Janeiro', data_criacao: '2026-01-01 10:00:00', data_vencimento: '2026-01-31 23:59:59', status: 'pendente', arquivo: '' },
+                { id: 2, cliente_id: 2, valor: 250.00, descricao: 'Serviço de consultoria', data_criacao: '2026-01-05 14:30:00', data_vencimento: '2026-02-10 23:59:59', status: 'pendente', arquivo: '' }
+            ]);
+        }
+        if (!DB.get('config', null)) {
+            DB.set('config', {
+                nome: 'Empresa MS',
+                sobrenome: 'Cobranças',
+                banco: 'Banco do Brasil',
+                chave_pix: 'chave@mscobrancas.com',
+                descricao: 'Sistema de cobranças automáticas - MS.cobrancas'
+            });
+        }
+
+        // ======================== FUNÇÕES AUXILIARES ========================
+        function generateId(list) { return list.length ? Math.max(...list.map(i=>i.id)) + 1 : 1; }
+        function formatDate(dt) { if(!dt) return '-'; const d=new Date(dt); return d.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}); }
+        function getClienteNome(id) { const c=DB.get('clientes',[]).find(cl=>cl.id===id); return c?c.nome+' '+c.sobrenome:'Desconhecido'; }
+        function getClienteTelefone(id) { const c=DB.get('clientes',[]).find(cl=>cl.id===id); return c?c.telefone:''; }
+        function getClienteEmail(id) { const c=DB.get('clientes',[]).find(cl=>cl.id===id); return c?c.email:''; }
+
+        function atualizarStatusCobrancas() {
+            let cobrancas = DB.get('cobrancas', []);
+            const agora = new Date();
+            let alterado = false;
+            cobrancas = cobrancas.map(c => {
+                if (c.status !== 'paga') {
+                    const venc = new Date(c.data_vencimento);
+                    if (agora > venc) { c.status = 'vencida'; alterado = true; }
+                }
+                return c;
+            });
+            if (alterado) DB.set('cobrancas', cobrancas);
+        }
+        setInterval(atualizarStatusCobrancas, 30000);
+
+        // ======================== RENDERIZAÇÃO ========================
+        function renderDashboard() {
+            const clientes = DB.get('clientes', []);
+            const cobrancas = DB.get('cobrancas', []);
+            const pendentes = cobrancas.filter(c=>c.status==='pendente').length;
+            const vencidas = cobrancas.filter(c=>c.status==='vencida').length;
+            const pagas = cobrancas.filter(c=>c.status==='paga').length;
+            let html = `
+                <div class="row">
+                    <div class="col-md-3 mb-3"><div class="card text-white bg-primary"><div class="card-body"><h5><i class="fas fa-users"></i> Clientes</h5><p class="display-6">${clientes.length}</p></div></div></div>
+                    <div class="col-md-3 mb-3"><div class="card text-white bg-warning"><div class="card-body"><h5><i class="fas fa-clock"></i> Pendentes</h5><p class="display-6">${pendentes}</p></div></div></div>
+                    <div class="col-md-3 mb-3"><div class="card text-white bg-danger"><div class="card-body"><h5><i class="fas fa-exclamation-triangle"></i> Vencidas</h5><p class="display-6">${vencidas}</p></div></div></div>
+                    <div class="col-md-3 mb-3"><div class="card text-white bg-success"><div class="card-body"><h5><i class="fas fa-check-circle"></i> Pagas</h5><p class="display-6">${pagas}</p></div></div></div>
+                </div>
+                <div class="card mt-3"><div class="card-header"><i class="fas fa-chart-bar"></i> Últimas Cobranças</div>
+                <div class="card-body"><table class="table table-striped"><thead><tr><th>Cliente</th><th>Valor</th><th>Vencimento</th><th>Status</th></tr></thead>
+                <tbody>${cobrancas.slice(0,5).map(c=>`<tr><td>${getClienteNome(c.cliente_id)}</td><td>R$ ${c.valor.toFixed(2)}</td><td>${formatDate(c.data_vencimento)}</td><td><span class="badge bg-${c.status==='paga'?'success':(c.status==='vencida'?'danger':'warning')}">${c.status}</span></td></tr>`).join('')}
+                ${cobrancas.length===0?'<tr><td colspan="4" class="text-center">Nenhuma cobrança.</td></tr>':''}</tbody></table></div></div>`;
+            document.getElementById('mainContent').innerHTML = html;
+        }
+
+        function renderClientes() {
+            const clientes = DB.get('clientes', []);
+            let html = `
+                <div class="d-flex justify-content-between align-items-center mb-3"><h2><i class="fas fa-users"></i> Clientes</h2><button class="btn btn-primary" onclick="abrirModalCliente()"><i class="fas fa-plus"></i> Novo Cliente</button></div>
+                <div class="table-responsive"><table class="table table-hover"><thead><tr><th>Nome</th><th>Telefone</th><th>E-mail</th><th>Usuário</th><th>Ações</th></tr></thead>
+                <tbody>${clientes.map(c=>`<tr><td>${c.nome} ${c.sobrenome}</td><td>${c.telefone}</td><td>${c.email}</td><td>${c.usuario}</td>
+                <td><div class="acoes-botao"><button class="btn btn-sm btn-warning" onclick="abrirModalCliente(${c.id})"><i class="fas fa-edit"></i></button>
+                <button class="btn btn-sm btn-danger" onclick="excluirCliente(${c.id})"><i class="fas fa-trash"></i></button>
+                <button class="btn btn-sm btn-success" onclick="abrirModalCobranca(null, ${c.id})"><i class="fas fa-file-invoice"></i> Cobrar</button></div></td></tr>`).join('')}
+                ${clientes.length===0?'<tr><td colspan="5" class="text-center">Nenhum cliente.</td></tr>':''}</tbody></table></div>`;
+            document.getElementById('mainContent').innerHTML = html;
+        }
+
+        function renderCobrancas() {
+            const cobrancas = DB.get('cobrancas', []);
+            let html = `
+                <div class="d-flex justify-content-between align-items-center mb-3"><h2><i class="fas fa-file-invoice"></i> Cobranças</h2><button class="btn btn-primary" onclick="abrirModalCobranca()"><i class="fas fa-plus"></i> Nova Cobrança</button></div>
+                <div class="table-responsive"><table class="table table-hover"><thead><tr><th>Cliente</th><th>Valor</th><th>Vencimento</th><th>Status</th><th>Envio</th><th>Ações</th></tr></thead>
+                <tbody>${cobrancas.map(c=>`<tr><td>${getClienteNome(c.cliente_id)}</td><td>R$ ${c.valor.toFixed(2)}</td><td>${formatDate(c.data_vencimento)}</td>
+                <td><span class="badge bg-${c.status==='paga'?'success':(c.status==='vencida'?'danger':'warning')}">${c.status}</span></td>
+                <td><div class="acoes-botao">
+                    <button class="btn btn-sm btn-success" onclick="enviar('whatsapp', ${c.id})"><i class="fab fa-whatsapp"></i></button>
+                    <button class="btn btn-sm btn-info" onclick="enviar('telegram', ${c.id})"><i class="fab fa-telegram"></i></button>
+                    <button class="btn btn-sm btn-primary" onclick="enviar('email', ${c.id})"><i class="fas fa-envelope"></i></button>
+                    <button class="btn btn-sm btn-secondary" onclick="enviar('sms', ${c.id})"><i class="fas fa-sms"></i></button>
+                    <button class="btn btn-sm btn-dark" onclick="visualizarArquivo(${c.id})"><i class="fas fa-eye"></i></button>
+                </div></td>
+                <td><div class="acoes-botao"><button class="btn btn-sm btn-warning" onclick="abrirModalCobranca(${c.id})"><i class="fas fa-edit"></i></button>
+                <button class="btn btn-sm btn-danger" onclick="excluirCobranca(${c.id})"><i class="fas fa-trash"></i></button></div></td></tr>`).join('')}
+                ${cobrancas.length===0?'<tr><td colspan="6" class="text-center">Nenhuma cobrança.</td></tr>':''}</tbody></table></div>`;
+            document.getElementById('mainContent').innerHTML = html;
+        }
+
+        function renderConfiguracoes() {
+            const config = DB.get('config', {});
+            let html = `
+                <div class="card config-card"><div class="card-body"><h3><i class="fas fa-cog"></i> Configurações do Dono</h3><p>Preencha os dados que aparecerão nos documentos e cobranças.</p>
+                <form id="formConfig"><div class="row"><div class="col-md-6 mb-3"><label class="form-label">Nome</label><input type="text" class="form-control" id="cfgNome" value="${config.nome||''}" placeholder="Seu nome"></div>
+                <div class="col-md-6 mb-3"><label class="form-label">Sobrenome</label><input type="text" class="form-control" id="cfgSobrenome" value="${config.sobrenome||''}" placeholder="Seu sobrenome"></div></div>
+                <div class="mb-3"><label class="form-label">Banco</label><input type="text" class="form-control" id="cfgBanco" value="${config.banco||''}" placeholder="Ex: Banco do Brasil"></div>
+                <div class="mb-3"><label class="form-label">Chave Pix</label><input type="text" class="form-control" id="cfgPix" value="${config.chave_pix||''}" placeholder="chave@exemplo.com"></div>
+                <div class="mb-3"><label class="form-label">Descrição</label><textarea class="form-control" id="cfgDescricao" rows="3">${config.descricao||''}</textarea></div>
+                <button type="button" class="btn btn-outline-light" onclick="salvarConfig()"><i class="fas fa-save"></i> Salvar Configurações</button></form></div></div>
+                <div class="card mt-4"><div class="card-header">Visualização dos Dados</div><div class="card-body">
+                <p><strong>Nome:</strong> ${config.nome||'Não definido'} ${config.sobrenome||''}</p>
+                <p><strong>Banco:</strong> ${config.banco||'Não definido'}</p>
+                <p><strong>Chave Pix:</strong> ${config.chave_pix||'Não definido'}</p>
+                <p><strong>Descrição:</strong> ${config.descricao||'Não definido'}</p></div></div>`;
+            document.getElementById('mainContent').innerHTML = html;
+        }
+
+        // ======================== NAVEGAÇÃO ========================
+        document.querySelectorAll('[data-page]').forEach(link => {
+            link.addEventListener('click', function(e) {
+                e.preventDefault();
+                const page = this.dataset.page;
+                document.querySelectorAll('[data-page]').forEach(l=>l.classList.remove('active'));
+                this.classList.add('active');
+                switch(page) {
+                    case 'dashboard': renderDashboard(); break;
+                    case 'clientes': renderClientes(); break;
+                    case 'cobrancas': renderCobrancas(); break;
+                    case 'configuracoes': renderConfiguracoes(); break;
+                }
+            });
+        });
+        renderDashboard();
+
+        // ======================== MODAL CLIENTE ========================
+        function abrirModalCliente(id=null) {
+            const clientes = DB.get('clientes', []);
+            let cliente = id ? clientes.find(c=>c.id===id) : {id:0,nome:'',sobrenome:'',telefone:'',email:'',usuario:'',senha:'',servidor:''};
+            const isEdit = !!id;
+            const modal = new bootstrap.Modal(document.getElementById('genericModal'));
+            document.getElementById('modalTitle').textContent = isEdit ? 'Editar Cliente' : 'Novo Cliente';
+            document.getElementById('modalBody').innerHTML = `
+                <input type="hidden" id="cliId" value="${cliente.id}">
+                <div class="row"><div class="col-md-6 mb-3"><label>Nome</label><input type="text" class="form-control" id="cliNome" value="${cliente.nome}" placeholder="Nome"></div>
+                <div class="col-md-6 mb-3"><label>Sobrenome</label><input type="text" class="form-control" id="cliSobrenome" value="${cliente.sobrenome}" placeholder="Sobrenome"></div></div>
+                <div class="mb-3"><label>Telefone (com DDD e 55)</label><input type="text" class="form-control" id="cliTelefone" value="${cliente.telefone}" placeholder="5511999999999"></div>
+                <div class="mb-3"><label>E-mail</label><input type="email" class="form-control" id="cliEmail" value="${cliente.email}" placeholder="email@exemplo.com"></div>
+                <div class="row"><div class="col-md-6 mb-3"><label>Usuário</label><input type="text" class="form-control" id="cliUsuario" value="${cliente.usuario}" placeholder="usuário"></div>
+                <div class="col-md-6 mb-3"><label>Senha</label><input type="text" class="form-control" id="cliSenha" value="${cliente.senha}" placeholder="senha"></div></div>
+                <div class="mb-3"><label>Servidor</label><input type="text" class="form-control" id="cliServidor" value="${cliente.servidor}" placeholder="smtp.exemplo.com"></div>
+            `;
+            document.getElementById('modalActionBtn').textContent = isEdit ? 'Atualizar' : 'Adicionar';
+            document.getElementById('modalActionBtn').onclick = function() { salvarCliente(id); };
+            modal.show();
+        }
+
+        function salvarCliente(id) {
+            const clientes = DB.get('clientes', []);
+            const dados = {
+                nome: document.getElementById('cliNome').value.trim(),
+                sobrenome: document.getElementById('cliSobrenome').value.trim(),
+                telefone: document.getElementById('cliTelefone').value.trim(),
+                email: document.getElementById('cliEmail').value.trim(),
+                usuario: document.getElementById('cliUsuario').value.trim(),
+                senha: document.getElementById('cliSenha').value.trim(),
+                servidor: document.getElementById('cliServidor').value.trim()
+            };
+            if (!dados.nome || !dados.telefone || !dados.email) { alert('Preencha nome, telefone e e-mail.'); return; }
+            if (id) {
+                const index = clientes.findIndex(c=>c.id===id);
+                if (index!==-1) { clientes[index] = {...clientes[index], ...dados}; DB.set('clientes', clientes); }
+            } else {
+                dados.id = generateId(clientes);
+                clientes.push(dados);
+                DB.set('clientes', clientes);
+            }
+            bootstrap.Modal.getInstance(document.getElementById('genericModal')).hide();
+            renderClientes();
+        }
+
+        function excluirCliente(id) {
+            if (!confirm('Tem certeza?')) return;
+            let clientes = DB.get('clientes', []);
+            clientes = clientes.filter(c=>c.id!==id);
+            DB.set('clientes', clientes);
+            renderClientes();
+        }
+
+        // ======================== MODAL COBRANÇA ========================
+        function abrirModalCobranca(id=null, cliente_id=null) {
+            const cobrancas = DB.get('cobrancas', []);
+            let cobranca = id ? cobrancas.find(c=>c.id===id) : {id:0,cliente_id:cliente_id||'',valor:'',descricao:'',data_vencimento:'',status:'pendente',arquivo:''};
+            const isEdit = !!id;
+            const clientes = DB.get('clientes', []);
+            const modal = new bootstrap.Modal(document.getElementById('genericModal'));
+            document.getElementById('modalTitle').textContent = isEdit ? 'Editar Cobrança' : 'Nova Cobrança';
+            document.getElementById('modalBody').innerHTML = `
+                <input type="hidden" id="cobId" value="${cobranca.id}">
+                <div class="mb-3"><label>Cliente</label><select class="form-select" id="cobCliente"><option value="">Selecione</option>
+                ${clientes.map(cl=>`<option value="${cl.id}" ${cl.id==cobranca.cliente_id?'selected':''}>${cl.nome} ${cl.sobrenome}</option>`).join('')}</select></div>
+                <div class="mb-3"><label>Valor (R$)</label><input type="number" step="0.01" class="form-control" id="cobValor" value="${cobranca.valor}" placeholder="0.00"></div>
+                <div class="mb-3"><label>Descrição</label><textarea class="form-control" id="cobDescricao">${cobranca.descricao||''}</textarea></div>
+                <div class="mb-3"><label>Data de Vencimento</label><input type="datetime-local" class="form-control" id="cobVencimento" value="${cobranca.data_vencimento?cobranca.data_vencimento.slice(0,16):''}"></div>
+                <div class="mb-3"><label>Status</label><select class="form-select" id="cobStatus"><option value="pendente" ${cobranca.status==='pendente'?'selected':''}>Pendente</option><option value="paga" ${cobranca.status==='paga'?'selected':''}>Paga</option><option value="vencida" ${cobranca.status==='vencida'?'selected':''}>Vencida</option></select></div>
+                <div class="mb-3"><label>Arquivo (simulação)</label><input type="file" class="form-control" id="cobArquivo" accept=".pdf,.png,.jpg">${cobranca.arquivo?`<p class="mt-2"><i class="fas fa-file"></i> Arquivo atual: ${cobranca.arquivo}</p>`:''}</div>
+            `;
+            document.getElementById('modalActionBtn').textContent = isEdit ? 'Atualizar' : 'Adicionar';
+            document.getElementById('modalActionBtn').onclick = function() { salvarCobranca(id); };
+            modal.show();
+        }
+
+        function salvarCobranca(id) {
+            const cobrancas = DB.get('cobrancas', []);
+            const cliente_id = parseInt(document.getElementById('cobCliente').value);
+            const valor = parseFloat(document.getElementById('cobValor').value);
+            const descricao = document.getElementById('cobDescricao').value.trim();
+            const data_vencimento = document.getElementById('cobVencimento').value;
+            const status = document.getElementById('cobStatus').value;
+            if (!cliente_id || isNaN(valor) || !data_vencimento) { alert('Preencha todos os campos obrigatórios.'); return; }
+            let arquivo = '';
+            const fileInput = document.getElementById('cobArquivo');
+            if (fileInput.files && fileInput.files[0]) arquivo = fileInput.files[0].name;
+
+            if (id) {
+                const index = cobrancas.findIndex(c=>c.id===id);
+                if (index!==-1) {
+                    cobrancas[index] = {...cobrancas[index], cliente_id, valor, descricao, data_vencimento, status, arquivo: arquivo||cobrancas[index].arquivo};
+                    DB.set('cobrancas', cobrancas);
+                }
+            } else {
+                const nova = { id: generateId(cobrancas), cliente_id, valor, descricao, data_criacao: new Date().toISOString().slice(0,19).replace('T',' '), data_vencimento, status: 'pendente', arquivo };
+                cobrancas.push(nova);
+                DB.set('cobrancas', cobrancas);
+            }
+            bootstrap.Modal.getInstance(document.getElementById('genericModal')).hide();
+            renderCobrancas();
+        }
+
+        function excluirCobranca(id) {
+            if (!confirm('Tem certeza?')) return;
+            let cobrancas = DB.get('cobrancas', []);
+            cobrancas = cobrancas.filter(c=>c.id!==id);
+            DB.set('cobrancas', cobrancas);
+            renderCobrancas();
+        }
+
+        // ======================== ENVIOS DIRETOS (CORRIGIDO) ========================
+        function enviar(canal, cobranca_id) {
+            const cobrancas = DB.get('cobrancas', []);
+            const cob = cobrancas.find(c=>c.id===cobranca_id);
+            if (!cob) return alert('Cobrança não encontrada.');
+            const cliente = DB.get('clientes', []).find(cl=>cl.id===cob.cliente_id);
+            if (!cliente) return alert('Cliente não encontrado.');
+            const config = DB.get('config', {});
+
+            // Montar mensagem
+            const mensagem = `Olá ${cliente.nome} ${cliente.sobrenome},\n\nSua cobrança no valor de R$ ${cob.valor.toFixed(2)} vence em ${formatDate(cob.data_vencimento)}.\nDescrição: ${cob.descricao || 'Sem descrição'}\n\nDados para pagamento:\nBanco: ${config.banco || 'Não informado'}\nChave Pix: ${config.chave_pix || 'Não informada'}\n${config.descricao || ''}\n\nAtenciosamente,\nMS.cobrancas`;
+
+            switch(canal) {
+                case 'whatsapp': {
+                    // Formata telefone: remove espaços, parênteses, traços, deixa apenas números
+                    let telefone = cliente.telefone.replace(/\D/g, '');
+                    if (!telefone.startsWith('55')) telefone = '55' + telefone;
+                    const url = `https://wa.me/${telefone}?text=${encodeURIComponent(mensagem)}`;
+                    window.open(url, '_blank');
+                    break;
+                }
+                case 'email': {
+                    const subject = `Cobrança #${cob.id} - R$ ${cob.valor.toFixed(2)}`;
+                    const body = mensagem.replace(/\n/g, '%0A');
+                    window.location.href = `mailto:${cliente.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(mensagem)}`;
+                    break;
+                }
+                case 'sms': {
+                    let telefone = cliente.telefone.replace(/\D/g, '');
+                    if (!telefone.startsWith('55')) telefone = '55' + telefone;
+                    const url = `sms:${telefone}?body=${encodeURIComponent(mensagem)}`;
+                    window.open(url, '_blank');
+                    break;
+                }
+                case 'telegram': {
+                    // Não há link direto para chat sem username ou número, então mostramos a mensagem para copiar
+                    alert(`📲 Para enviar via Telegram, copie a mensagem abaixo e cole no chat do cliente:\n\n${mensagem}\n\n(Em breve integração com Bot)`);
+                    break;
+                }
+                default: alert('Canal não suportado.');
+            }
+        }
+
+        // ======================== VISUALIZAR ARQUIVO ========================
+        function visualizarArquivo(cobranca_id) {
+            const cobrancas = DB.get('cobrancas', []);
+            const cob = cobrancas.find(c=>c.id===cobranca_id);
+            if (!cob) return alert('Cobrança não encontrada.');
+            const cliente = DB.get('clientes', []).find(cl=>cl.id===cob.cliente_id);
+            const config = DB.get('config', {});
+
+            const htmlContent = `
+                <div style="font-family: Arial; padding:20px; border:1px solid #ddd; border-radius:8px; background:#fafafa;">
+                    <h3 style="color:#0d6efd;">MS.cobrancas - Comprovante</h3><hr>
+                    <p><strong>Cliente:</strong> ${cliente?cliente.nome+' '+cliente.sobrenome:'N/A'}</p>
+                    <p><strong>Valor:</strong> R$ ${cob.valor.toFixed(2)}</p>
+                    <p><strong>Vencimento:</strong> ${formatDate(cob.data_vencimento)}</p>
+                    <p><strong>Descrição:</strong> ${cob.descricao||'Sem descrição'}</p><hr>
+                    <p><strong>Dados do Dono:</strong></p>
+                    <p>${config.nome||''} ${config.sobrenome||''}</p>
+                    <p>Banco: ${config.banco||'Não definido'}</p>
+                    <p>Chave Pix: ${config.chave_pix||'Não definido'}</p>
+                    <p>${config.descricao||''}</p>
+                </div>
+            `;
+
+            const modal = new bootstrap.Modal(document.getElementById('genericModal'));
+            document.getElementById('modalTitle').textContent = '📄 Visualizar Documento';
+            document.getElementById('modalBody').innerHTML = `
+                <div>${htmlContent}</div>
+                <div class="mt-3"><p><strong>Arquivo gerado:</strong> ${cob.arquivo||'Nenhum arquivo anexado'}</p>
+                <p><i class="fas fa-file-pdf"></i> PDF e <i class="fas fa-image"></i> Imagem gerados (simulação).</p></div>
+            `;
+            document.getElementById('modalFooter').innerHTML = `
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Fechar</button>
+                <button class="btn btn-primary" onclick="alert('Download simulado do PDF')"><i class="fas fa-download"></i> Baixar PDF</button>
+                <button class="btn btn-info" onclick="alert('Download simulado da Imagem')"><i class="fas fa-download"></i> Baixar Imagem</button>
+            `;
+            modal.show();
+        }
+
+        // ======================== SALVAR CONFIGURAÇÕES ========================
+        function salvarConfig() {
+            const config = {
+                nome: document.getElementById('cfgNome').value.trim(),
+                sobrenome: document.getElementById('cfgSobrenome').value.trim(),
+                banco: document.getElementById('cfgBanco').value.trim(),
+                chave_pix: document.getElementById('cfgPix').value.trim(),
+                descricao: document.getElementById('cfgDescricao').value.trim()
+            };
+            DB.set('config', config);
+            alert('Configurações salvas com sucesso!');
+            renderConfiguracoes();
+        }
+
+        // ======================== INICIALIZAÇÃO ========================
+        atualizarStatusCobrancas();
+
+        // ======================== EXPOR FUNÇÕES GLOBAIS ========================
+        window.abrirModalCliente = abrirModalCliente;
+        window.excluirCliente = excluirCliente;
+        window.abrirModalCobranca = abrirModalCobranca;
+        window.excluirCobranca = excluirCobranca;
+        window.enviar = enviar;
+        window.visualizarArquivo = visualizarArquivo;
+        window.salvarConfig = salvarConfig;
+        window.renderDashboard = renderDashboard;
+        window.renderClientes = renderClientes;
+        window.renderCobrancas = renderCobrancas;
+        window.renderConfiguracoes = renderConfiguracoes;
+    </script>
+</body>
+</html>
